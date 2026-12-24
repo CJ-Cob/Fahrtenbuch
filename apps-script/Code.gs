@@ -1,4 +1,6 @@
 var SHEET_NAME = 'Fahrtenbuch';
+var MAX_FAHRER_LAENGE = 30;
+var MAX_STAND = 5000000;
 
 function doGet(e) {
   try {
@@ -25,14 +27,16 @@ function doGet(e) {
 
 function doPost(e) {
   try {
+    if (!e || !e.postData || !e.postData.contents) return json({ ok: false, error: 'Ungueltige Anfrage' });
     var body = JSON.parse(e.postData.contents);
     var sheet = SpreadsheetApp.getActive().getSheetByName(SHEET_NAME);
     if (!sheet) return json({ ok: false, error: 'Tabellenblatt nicht gefunden' });
-    var fahrer = String(body.fahrer || '').trim();
+    var fahrer = String(body.fahrer || '').trim().slice(0, MAX_FAHRER_LAENGE);
     var stand = Number(String(body.stand).replace(',', '.'));
     if (!fahrer) return json({ ok: false, error: 'Fahrer fehlt' });
-    if (!isFinite(stand) || stand <= 0) return json({ ok: false, error: 'Ungueltiger Kilometerstand' });
+    if (!isFinite(stand) || stand <= 0 || stand > MAX_STAND) return json({ ok: false, error: 'Ungueltiger Kilometerstand' });
     var datum = body.datum ? new Date(body.datum + 'T12:00:00') : new Date();
+    if (isNaN(datum.getTime())) return json({ ok: false, error: 'Ungueltiges Datum' });
     // Erste Zeile suchen, in der Spalte B (Fahrer) leer ist
     var r = 2;
     while (sheet.getRange(r, 2).getValue() !== '') r++;

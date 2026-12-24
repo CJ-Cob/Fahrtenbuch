@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2563eb">
+<title>Fahrtenbuch</title>
+<style>
+:root { --blue:#2563eb; --bg:#f1f5f9; --card:#fff; --txt:#0f172a; --muted:#64748b; }
+* { box-sizing:border-box; margin:0; padding:0; font-family:-apple-system,"Segoe UI",Roboto,sans-serif; }
+body { background:var(--bg); color:var(--txt); }
+header { background:var(--blue); color:#fff; padding:14px 16px; display:flex; justify-content:space-between; align-items:center; }
+header h1 { font-size:20px; }
+header button { background:rgba(255,255,255,.2); border:none; color:#fff; font-size:13px; padding:7px 12px; border-radius:8px; }
+main { padding:16px; padding-bottom:90px; max-width:480px; margin:0 auto; }
+.card { background:var(--card); border-radius:14px; padding:16px; margin-bottom:14px; box-shadow:0 1px 3px rgba(0,0,0,.08); }
+.card h2 { font-size:16px; margin-bottom:12px; }
+label { display:block; font-size:13px; color:var(--muted); margin-bottom:4px; }
+input, select { width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:16px; margin-bottom:12px; background:#fff; }
+button.primary { width:100%; padding:12px; background:var(--blue); color:#fff; border:none; border-radius:10px; font-size:16px; font-weight:600; }
+.row2 { display:flex; gap:10px; } .row2 > div { flex:1; }
+nav { position:fixed; bottom:0; left:0; right:0; background:#fff; border-top:1px solid #e2e8f0; display:flex; }
+nav button { flex:1; padding:10px 0 12px; background:none; border:none; font-size:12px; color:var(--muted); }
+nav button.active { color:var(--blue); font-weight:700; }
+.entry { display:flex; justify-content:space-between; padding:10px 0; border-bottom:1px solid #f1f5f9; font-size:15px; }
+.entry:last-child { border-bottom:none; }
+.entry .muted { font-size:12px; }
+.stat { padding:8px 0; }
+.stat .line { display:flex; justify-content:space-between; font-size:15px; }
+.bar { height:10px; background:#e2e8f0; border-radius:5px; overflow:hidden; margin-top:5px; }
+.bar > div { height:100%; background:var(--blue); }
+.muted { color:var(--muted); font-size:13px; }
+.msg { padding:10px; border-radius:8px; margin-bottom:12px; font-size:14px; min-height:20px; }
+.err { background:#fee2e2; color:#b91c1c; } .ok { background:#dcfce7; color:#166534; }
+.totals { display:flex; gap:10px; margin-bottom:14px; }
+.totals .card { flex:1; text-align:center; margin:0; }
+.totals b { font-size:22px; }
+ul.tabs { list-style:none; display:flex; gap:6px; margin-bottom:12px; }
+ul.tabs li button { padding:6px 12px; border-radius:999px; border:1px solid #cbd5e1; background:#fff; font-size:13px; color:var(--muted); }
+ul.tabs li button.on { background:var(--blue); color:#fff; border-color:var(--blue); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Fahrtenbuch</h1>
+  <button onclick="toggleSettings()">Verbindung</button>
+</header>
+<main id="main"></main>
+<nav>
+  <button data-tab="eintrag" class="active" onclick="setTab('eintrag')">Eintragen</button>
+  <button data-tab="fahrten" onclick="setTab('fahrten')">Fahrten</button>
+  <button data-tab="statistik" onclick="setTab('statistik')">Statistik</button>
+</nav>
+<script>
+var AKEY = 'fb_api_url';
+var DKEY = 'fb_drivers';
+var LKEY = 'fb_last_driver';
+var api = localStorage.getItem(AKEY) || '';
+var entries = [];
+var tab = 'eintrag';
+var showSettings = false;
+var loadError = '';
+
+function setTab(t) {
+  tab = t;
+  var bs = document.querySelectorAll('nav button');
+  for (var i = 0; i < bs.length; i++) bs[i].classList.toggle('active', bs[i].getAttribute('data-tab') === t);
+  render();
+}
+
+function toggleSettings() { showSettings = !showSettings; render(); }
+
+function getDrivers() {
+  var set = {};
+  for (var i = 0; i < entries.length; i++) if (entries[i].fahrer) set[entries[i].fahrer] = true;
+  var saved = [];
+  try { saved = JSON.parse(localStorage.getItem(DKEY) || '[]'); } catch (e) {}
+  for (var j = 0; j < saved.length; j++) set[saved[j]] = true;
+  return Object.keys(set).sort();
+}
+
+function load() {
+  if (!api) { render(); return; }
+  fetch(api)
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (d && d.ok) { entries = d.entries; loadError = ''; }
+      else { loadError = (d && d.error) || 'Unbekannter Fehler'; }
+      render();
+    })
+    .catch(function (err) { loadError = 'Verbindung fehlgeschlagen: ' + err; entries = []; render(); });
+}
+
+function saveApi() {
+  var v = document.getElementById('apiInput').value.trim();
+  if (!v) return;
+  api = v;
+  localStorage.setItem(AKEY, api);
+  load();
+}
+
+function submitEntry() {
+  var f = document.getElementById('fahrer').value.trim();
+  var sRaw = document.getElementById('stand').value.trim();
+  var d = document.getElementById('datum').value;
+  var msg = document.getElementById('msg');
+  var s = Number(sRaw.replace(',', '.'));
+  if (!f) { msg.className = 'msg err'; msg.textContent = 'Bitte Namen eintragen.'; return; }
+  if (!sRaw || !isFinite(s) || s <= 0) { msg.className = 'msg err'; msg.textContent = 'Bitte einen gueltigen Kilometerstand eintragen.'; return; }
+  msg.className = 'msg'; msg.textContent = 'Speichern ...';
+  fetch(api, { method: 'POST', body: JSON.stringify({ datum: d, fahrer: f, stand: sRaw.replace(',', '.') }) })
+    .then(function (r) { return r.json(); })
+    .then(function (res) {
+      if (res && res.ok) {
+        var dr = [];
+        try { dr = JSON.parse(localStorage.getItem(DKEY) || '[]'); } catch (e) {}
+        if (dr.indexOf(f) < 0) { dr.push(f); localStorage.setItem(DKEY, JSON.stringify(dr)); }
+        localStorage.setItem(LKEY, f);
+        msg.className = 'msg ok'; msg.textContent = 'Gespeichert.';
+        document.getElementById('stand').value = '';
+        load();
+      } else {
+        msg.className = 'msg err'; msg.textContent = (res && res.error) || 'Fehler beim Speichern.';
+      }
+    })
+    .catch(function (err) { msg.className = 'msg err'; msg.textContent = 'Fehler: ' + err; });
+}
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function settingsHtml() {
+  var h = '<div class="card">';
+  h += '<h2>Verbindung zur Tabelle</h2>';
+  h += '<label>Apps-Script-URL (endet auf /exec)</label>';
+  h += '<input id="apiInput" placeholder="https://script.google.com/macros/s/.../exec" value="' + esc(api) + '">';
+  h += '<button class="primary" onclick="saveApi()">Speichern und laden</button>';
+  h += '</div>';
+  return h;
+}
+
+function eintragHtml() {
+  var drivers = getDrivers();
+  var last = localStorage.getItem(LKEY) || (drivers[0] || '');
+  var today = new Date();
+  var iso = today.getFullYear() + '-' + ('0' + (today.getMonth() + 1)).slice(-2) + '-' + ('0' + today.getDate()).slice(-2);
+  var h = '<div class="card">';
+  h += '<h2>Fahrt eintragen</h2>';
+  h += '<label>Wer hat gefahren?</label>';
+  h += '<input id="fahrer" list="drivers" value="' + esc(last) + '" placeholder="Name">';
+  h += '<datalist id="drivers">';
+  for (var i = 0; i < drivers.length; i++) h += '<option value="' + esc(drivers[i]) + '">';
+  h += '</datalist>';
+  h += '<div class="row2">';
+  h += '<div><label>Datum</label><input id="datum" type="date" value="' + iso + '"></div>';
+  h += '<div><label>Kilometerstand</label><input id="stand" inputmode="decimal" placeholder="z. B. 170314"></div>';
+  h += '</div>';
+  h += '<div id="msg" class="msg"></div>';
+  h += '<button class="primary" onclick="submitEntry()">Speichern</button>';
+  h += '</div>';
+  h += '<p class="muted">Trage immer den Kilometerstand ein, den du beim Zurueckgeben des Autos abliest. Die gefahrenen Kilometer rechnet die Tabelle automatisch aus.</p>';
+  return h;
+}
+
+function fahrtenHtml() {
+  var h = '<div class="card"><h2>Fahrten</h2>';
+  if (!entries.length) { h += '<p class="muted">Noch keine Eintraege.</p>'; }
+  for (var i = entries.length - 1; i >= 0; i--) {
+    var e = entries[i];
+    h += '<div class="entry"><div>' + esc(e.fahrer) + '<div class="muted">' + esc(e.datum) + '</div></div>';
+    h += '<div style="text-align:right"><b>' + (e.km === null ? '-' : e.km + ' km') + '</b><div class="muted">Stand: ' + (e.stand === null ? '-' : e.stand) + '</div></div></div>';
+  }
+  h += '</div>';
+  return h;
+}
+
+function statistikHtml() {
+  var map = {}, order = [], total = 0;
+  for (var i = 0; i < entries.length; i++) {
+    var e = entries[i];
+    if (!map[e.fahrer]) { map[e.fahrer] = { km: 0, count: 0 }; order.push(e.fahrer); }
+    if (e.km !== null) { map[e.fahrer].km += e.km; total += e.km; }
+    map[e.fahrer].count++;
+  }
+  order.sort(function (a, b) { return map[b].km - map[a].km; });
+  var h = '<div class="totals">';
+  h += '<div class="card"><b>' + Math.round(total) + '</b><div class="muted">km gesamt</div></div>';
+  h += '<div class="card"><b>' + entries.length + '</b><div class="muted">Fahrten</div></div>';
+  h += '</div>';
+  h += '<div class="card"><h2>Pro Fahrer</h2>';
+  if (!order.length) h += '<p class="muted">Noch keine Daten.</p>';
+  for (var j = 0; j < order.length; j++) {
+    var d = order[j], s = map[d];
+    var pct = total ? Math.round((s.km / total) * 100) : 0;
+    h += '<div class="stat"><div class="line"><b>' + esc(d) + '</b><span>' + Math.round(s.km) + ' km · ' + s.count + ' Fahrten · ' + pct + '%</span></div>';
+    h += '<div class="bar"><div style="width:' + pct + '%"></div></div></div>';
+  }
+  h += '</div>';
+  return h;
+}
+
+function render() {
+  var m = document.getElementById('main');
+  var h = '';
+  if (showSettings || !api) h += settingsHtml();
+  if (api && loadError) h += '<div class="msg err">' + esc(loadError) + '</div>';
+  if (!api) {
+    h += '<p class="muted">Noch nicht verbunden. Bitte die Apps-Script-URL der Tabelle eingeben (siehe Anleitung im Repository).</p>';
+  } else if (tab === 'eintrag') h += eintragHtml();
+  else if (tab === 'fahrten') h += fahrtenHtml();
+  else h += statistikHtml();
+  m.innerHTML = h;
+}
+
+render();
+if (api) load();
+</script>
+</body>
+</html>

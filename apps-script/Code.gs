@@ -2,9 +2,17 @@ var SHEET_NAME = 'Fahrtenbuch';
 var MAX_FAHRER_LAENGE = 30;
 var MAX_STAND = 5000000;
 
+function getSheet() {
+  var ss = SpreadsheetApp.getActive();
+  // Bevorzugt den benannten Reiter, sonst den ersten Reiter der Datei
+  var sheet = ss.getSheetByName(SHEET_NAME);
+  if (!sheet && ss.getSheets().length) sheet = ss.getSheets()[0];
+  return sheet;
+}
+
 function doGet(e) {
   try {
-    var sheet = SpreadsheetApp.getActive().getSheetByName(SHEET_NAME);
+    var sheet = getSheet();
     if (!sheet) return json({ ok: false, error: 'Tabellenblatt nicht gefunden' });
     var last = sheet.getLastRow();
     var values = last > 1 ? sheet.getRange(2, 1, last - 1, 4).getValues() : [];
@@ -29,7 +37,7 @@ function doPost(e) {
   try {
     if (!e || !e.postData || !e.postData.contents) return json({ ok: false, error: 'Ungueltige Anfrage' });
     var body = JSON.parse(e.postData.contents);
-    var sheet = SpreadsheetApp.getActive().getSheetByName(SHEET_NAME);
+    var sheet = getSheet();
     if (!sheet) return json({ ok: false, error: 'Tabellenblatt nicht gefunden' });
     var fahrer = String(body.fahrer || '').trim().slice(0, MAX_FAHRER_LAENGE);
     var stand = Number(String(body.stand).replace(',', '.'));

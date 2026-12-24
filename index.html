@@ -18,6 +18,7 @@ main { padding:16px; padding-bottom:90px; max-width:480px; margin:0 auto; }
 label { display:block; font-size:13px; color:var(--muted); margin-bottom:4px; }
 input, select { width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:16px; margin-bottom:12px; background:#fff; }
 button.primary { width:100%; padding:12px; background:var(--blue); color:#fff; border:none; border-radius:10px; font-size:16px; font-weight:600; }
+button.secondary { width:100%; padding:10px; background:#fff; color:var(--muted); border:1px solid #cbd5e1; border-radius:10px; font-size:14px; }
 .row2 { display:flex; gap:10px; } .row2 > div { flex:1; }
 nav { position:fixed; bottom:0; left:0; right:0; background:#fff; border-top:1px solid #e2e8f0; display:flex; }
 nav button { flex:1; padding:10px 0 12px; background:none; border:none; font-size:12px; color:var(--muted); }
@@ -59,6 +60,10 @@ var entries = [];
 var tab = 'eintrag';
 var showSettings = false;
 var loadError = '';
+// Zeitfilter
+var fYear = 'alle';
+var fFrom = '';
+var fTo = '';
 
 function setTab(t) {
   tab = t;
@@ -76,6 +81,85 @@ function getDrivers() {
   try { saved = JSON.parse(localStorage.getItem(DKEY) || '[]'); } catch (e) {}
   for (var j = 0; j < saved.length; j++) set[saved[j]] = true;
   return Object.keys(set).sort();
+}
+
+function getYears() {
+  var set = {};
+  for (var i = 0; i < entries.length; i++) {
+    var y = yearOf(entries[i].datum);
+    if (y) set[y] = true;
+  }
+  return Object.keys(set).sort().reverse();
+}
+
+function yearOf(d) {
+  var m = /^\d{2}\.\d{2}\.(\d{4})$/.exec(String(d || ''));
+  return m ? m[1] : null;
+}
+
+function isoToKey(s) {
+  if (!s) return null;
+  return Number(s.replace(/-/g, ''));
+}
+
+function deToKey(s) {
+  var m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(String(s || ''));
+  return m ? Number(m[3] + m[2] + m[1]) : null;
+}
+
+function filteredEntries() {
+  var from = isoToKey(fFrom);
+  var to = isoToKey(fTo);
+  var out = [];
+  for (var i = 0; i < entries.length; i++) {
+    var e = entries[i];
+    var key = deToKey(e.datum);
+    if (fYear !== 'alle' && yearOf(e.datum) !== fYear) continue;
+    if (from && (key === null || key < from)) continue;
+    if (to && (key === null || key > to)) continue;
+    out.push(e);
+  }
+  return out;
+}
+
+function filterChanged() {
+  fYear = document.getElementById('fYear') ? document.getElementById('fYear').value : 'alle';
+  fFrom = document.getElementById('fFrom') ? document.getElementById('fFrom').value : '';
+  fTo = document.getElementById('fTo') ? document.getElementById('fTo').value : '';
+  render();
+}
+
+function resetFilter() {
+  fYear = 'alle'; fFrom = ''; fTo = '';
+  render();
+}
+
+function filterLabel() {
+  if (fYear === 'alle' && !fFrom && !fTo) return '';
+  var p = [];
+  if (fYear !== 'alle') p.push('Jahr ' + fYear);
+  if (fFrom) { var m = fFrom.split('-'); p.push('ab ' + m[2] + '.' + m[1] + '.' + m[0]); }
+  if (fTo) { var t = fTo.split('-'); p.push('bis ' + t[2] + '.' + t[1] + '.' + t[0]); }
+  return p.join(' · ');
+}
+
+function filterCard() {
+  var years = getYears();
+  var h = '<div class="card">';
+  h += '<h2>Zeitraum</h2>';
+  h += '<select id="fYear" onchange="filterChanged()">';
+  h += '<option value="alle"' + (fYear === 'alle' ? ' selected' : '') + '>Alle Jahre</option>';
+  for (var i = 0; i < years.length; i++) {
+    h += '<option value="' + years[i] + '"' + (fYear === years[i] ? ' selected' : '') + '>' + years[i] + '</option>';
+  }
+  h += '</select>';
+  h += '<div class="row2">';
+  h += '<div><label>Von (optional)</label><input id="fFrom" type="date" value="' + fFrom + '" onchange="filterChanged()"></div>';
+  h += '<div><label>Bis (optional)</label><input id="fTo" type="date" value="' + fTo + '" onchange="filterChanged()"></div>';
+  h += '</div>';
+  h += '<button class="secondary" onclick="resetFilter()">Filter zuruecksetzen</button>';
+  h += '</div>';
+  return h;
 }
 
 function load() {
@@ -187,10 +271,14 @@ function eintragHtml() {
 }
 
 function fahrtenHtml() {
-  var h = '<div class="card"><h2>Fahrten</h2>';
-  if (!entries.length) { h += '<p class="muted">Noch keine Eintraege.</p>'; }
-  for (var i = entries.length - 1; i >= 0; i--) {
-    var e = entries[i];
+  var list = filteredEntries();
+  var lbl = filterLabel();
+  var h = filterCard();
+  h += '<div class="card"><h2>Fahrten</h2>';
+  if (lbl) h += '<p class="muted">' + esc(lbl) + ' · ' + list.length + ' Fahrten</p>';
+  if (!list.length) { h += '<p class="muted">Keine Fahrten im gewaehlten Zeitraum.</p>'; }
+  for (var i = list.length - 1; i >= 0; i--) {
+    var e = list[i];
     h += '<div class="entry"><div>' + esc(e.fahrer) + '<div class="muted">' + esc(e.datum) + '</div></div>';
     h += '<div style="text-align:right"><b>' + (e.km === null ? '-' : e.km + ' km') + '</b><div class="muted">Stand: ' + (e.stand === null ? '-' : e.stand) + '</div></div></div>';
   }
@@ -199,20 +287,24 @@ function fahrtenHtml() {
 }
 
 function statistikHtml() {
+  var list = filteredEntries();
+  var lbl = filterLabel();
   var map = {}, order = [], total = 0;
-  for (var i = 0; i < entries.length; i++) {
-    var e = entries[i];
+  for (var i = 0; i < list.length; i++) {
+    var e = list[i];
     if (!map[e.fahrer]) { map[e.fahrer] = { km: 0, count: 0 }; order.push(e.fahrer); }
     if (e.km !== null) { map[e.fahrer].km += e.km; total += e.km; }
     map[e.fahrer].count++;
   }
   order.sort(function (a, b) { return map[b].km - map[a].km; });
-  var h = '<div class="totals">';
-  h += '<div class="card"><b>' + Math.round(total) + '</b><div class="muted">km gesamt</div></div>';
-  h += '<div class="card"><b>' + entries.length + '</b><div class="muted">Fahrten</div></div>';
+  var h = filterCard();
+  h += '<div class="totals">';
+  h += '<div class="card"><b>' + Math.round(total) + '</b><div class="muted">km im Zeitraum</div></div>';
+  h += '<div class="card"><b>' + list.length + '</b><div class="muted">Fahrten</div></div>';
   h += '</div>';
+  if (lbl) h += '<p class="muted" style="margin:-6px 0 12px">Filter: ' + esc(lbl) + '</p>';
   h += '<div class="card"><h2>Pro Fahrer</h2>';
-  if (!order.length) h += '<p class="muted">Noch keine Daten.</p>';
+  if (!order.length) h += '<p class="muted">Keine Daten im gewaehlten Zeitraum.</p>';
   for (var j = 0; j < order.length; j++) {
     var d = order[j], s = map[d];
     var pct = total ? Math.round((s.km / total) * 100) : 0;

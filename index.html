@@ -35,9 +35,7 @@ nav button.active { color:var(--blue); font-weight:700; }
 .totals { display:flex; gap:10px; margin-bottom:14px; }
 .totals .card { flex:1; text-align:center; margin:0; }
 .totals b { font-size:22px; }
-ul.tabs { list-style:none; display:flex; gap:6px; margin-bottom:12px; }
-ul.tabs li button { padding:6px 12px; border-radius:999px; border:1px solid #cbd5e1; background:#fff; font-size:13px; color:var(--muted); }
-ul.tabs li button.on { background:var(--blue); color:#fff; border-color:var(--blue); }
+.hidden { display:none; }
 </style>
 </head>
 <body>
@@ -55,6 +53,7 @@ ul.tabs li button.on { background:var(--blue); color:#fff; border-color:var(--bl
 var AKEY = 'fb_api_url';
 var DKEY = 'fb_drivers';
 var LKEY = 'fb_last_driver';
+var NEW = '__neu__';
 var api = localStorage.getItem(AKEY) || '';
 var entries = [];
 var tab = 'eintrag';
@@ -99,8 +98,16 @@ function saveApi() {
   load();
 }
 
+function driverChanged() {
+  var sel = document.getElementById('fahrer');
+  var wrap = document.getElementById('fahrerNeuWrap');
+  if (wrap) wrap.className = (sel.value === NEW) ? '' : 'hidden';
+}
+
 function submitEntry() {
-  var f = document.getElementById('fahrer').value.trim();
+  var f = document.getElementById('fahrer').value;
+  if (f === NEW) f = (document.getElementById('fahrerNeu') || { value: '' }).value.trim();
+  else f = f.trim();
   var sRaw = document.getElementById('stand').value.trim();
   var d = document.getElementById('datum').value;
   var msg = document.getElementById('msg');
@@ -142,16 +149,26 @@ function settingsHtml() {
 
 function eintragHtml() {
   var drivers = getDrivers();
-  var last = localStorage.getItem(LKEY) || (drivers[0] || '');
+  var last = localStorage.getItem(LKEY) || '';
+  var lastKnown = drivers.indexOf(last) >= 0;
   var today = new Date();
   var iso = today.getFullYear() + '-' + ('0' + (today.getMonth() + 1)).slice(-2) + '-' + ('0' + today.getDate()).slice(-2);
   var h = '<div class="card">';
   h += '<h2>Fahrt eintragen</h2>';
   h += '<label>Wer hat gefahren?</label>';
-  h += '<input id="fahrer" list="drivers" value="' + esc(last) + '" placeholder="Name">';
-  h += '<datalist id="drivers">';
-  for (var i = 0; i < drivers.length; i++) h += '<option value="' + esc(drivers[i]) + '">';
-  h += '</datalist>';
+  h += '<select id="fahrer" onchange="driverChanged()">';
+  if (!drivers.length) {
+    h += '<option value="' + NEW + '">Name eingeben ...</option>';
+  } else {
+    for (var i = 0; i < drivers.length; i++) {
+      h += '<option value="' + esc(drivers[i]) + '"' + (lastKnown && drivers[i] === last ? ' selected' : '') + '>' + esc(drivers[i]) + '</option>';
+    }
+    h += '<option value="' + NEW + '"' + (!lastKnown ? ' selected' : '') + '>Anderer Name ...</option>';
+  }
+  h += '</select>';
+  h += '<div id="fahrerNeuWrap" class="hidden"><label>Neuer Name</label>';
+  h += '<input id="fahrerNeu" placeholder="Name">';
+  h += '</div>';
   h += '<div class="row2">';
   h += '<div><label>Datum</label><input id="datum" type="date" value="' + iso + '"></div>';
   h += '<div><label>Kilometerstand</label><input id="stand" inputmode="decimal" placeholder="z. B. 170314"></div>';
@@ -211,6 +228,7 @@ function render() {
   else if (tab === 'fahrten') h += fahrtenHtml();
   else h += statistikHtml();
   m.innerHTML = h;
+  if (tab === 'eintrag' && api && !loadError) driverChanged();
 }
 
 render();

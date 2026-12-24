@@ -92,9 +92,13 @@ function load() {
 
 function saveApi() {
   var v = document.getElementById('apiInput').value.trim();
-  if (!v) return;
+  var err = document.getElementById('apiErr');
+  if (!v) { err.textContent = 'Bitte zuerst die Apps-Script-URL eintragen. Sie endet auf /exec und wurde bei der Bereitstellung in Google Apps Script angezeigt.'; err.className = 'msg err'; return; }
+  if (v.indexOf('https://') !== 0) { err.textContent = 'Die URL muss mit https:// beginnen.'; err.className = 'msg err'; return; }
   api = v;
   localStorage.setItem(AKEY, api);
+  err.textContent = '';
+  err.className = 'msg err hidden';
   load();
 }
 
@@ -141,8 +145,10 @@ function settingsHtml() {
   var h = '<div class="card">';
   h += '<h2>Verbindung zur Tabelle</h2>';
   h += '<label>Apps-Script-URL (endet auf /exec)</label>';
-  h += '<input id="apiInput" placeholder="https://script.google.com/macros/s/.../exec" value="' + esc(api) + '">';
+  h += '<input id="apiInput" placeholder="URL hier einfuegen" value="' + esc(api) + '">';
+  h += '<div id="apiErr" class="msg err hidden"></div>';
   h += '<button class="primary" onclick="saveApi()">Speichern und laden</button>';
+  h += '<p class="muted">Die URL bekommst du einmalig bei der Bereitstellung des Scripts in Google Apps Script. Auf diesem Geraet muss sie nur ein einziges Mal eingetragen werden, danach merkt sich die App die Verbindung.</p>';
   h += '</div>';
   return h;
 }
@@ -228,7 +234,6 @@ function render() {
   else if (tab === 'fahrten') h += fahrtenHtml();
   else h += statistikHtml();
   m.innerHTML = h;
-  if (tab === 'eintrag' && api && !loadError) driverChanged();
 }
 
 render();
